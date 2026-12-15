@@ -11,6 +11,7 @@ __all__ = ()
 import asyncio
 import os
 import sys
+import textwrap
 import unittest
 
 from mcp import ClientSession, StdioServerParameters
@@ -699,7 +700,17 @@ class TestToolListing(unittest.TestCase):
         """
         Checks that the live tool listing exactly matches ``EXPECTED_TOOLS``.
         """
-        self.assertEqual(self._tools, EXPECTED_TOOLS)
+        def normalize(tools: list[dict[str, object]]) -> list[dict[str, object]]:
+            normalized = []
+            for tool in tools:
+                item = dict(tool)
+                description = item.get("description")
+                if isinstance(description, str):
+                    item["description"] = textwrap.dedent(description)
+                normalized.append(item)
+            return normalized
+
+        self.assertEqual(normalize(self._tools), normalize(EXPECTED_TOOLS))
 
 
 def _update_expected_tools() -> None:

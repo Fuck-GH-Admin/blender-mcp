@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blender-gpt-mcp-adapter"
+version = "2.0.0"
+description = "Stable OpenAI-facing MCP adapter for Blender MCP"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp[cli]>=1.2.0,<2",
+    "pydantic>=2.0",
+]
+
+[project.scripts]
+blender-gpt-mcp = "blender_gpt_adapter.server:main"
+
+[tool.setuptools.packages.find]
+where = ["."]

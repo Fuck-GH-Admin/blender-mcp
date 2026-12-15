@@ -2,7 +2,7 @@
 
 ## 设计目标
 
-Super Blender MCP Next 是官方 Blender MCP `v1.0.0` Server 的兼容扩展层。它解决的是
+Blender MCP 2.0 是官方 Blender MCP `v1.0.0` Server 的兼容扩展层。它解决的是
 Agent 使用“自由编写 `bpy` 代码”时的工具选择成本、无效往返和不稳定回包问题，而不是
 替换 Blender 或重新实现官方 Bridge。
 
@@ -15,7 +15,7 @@ Agent 使用“自由编写 `bpy` 代码”时的工具选择成本、无效往�
 MCP client
   │ stdio / 可选 streamable HTTP
   ▼
-Super Blender MCP Next Server
+Blender MCP 2.0 Server
   ├─ 固定 profile 的官方工具集合
   ├─ structured operation 层（参数校验、revision、轻量 delta）
   ├─ capability pack providers（Poly Haven；网络仅在 Server 侧）
@@ -40,7 +40,7 @@ Profile 在 Server 启动时确定，不能由单个 MCP client 动态切换：
 | Profile | 工具内容 | Python 回退行为 |
 | --- | --- | --- |
 | `official` | 原版官方工具与原版 prompt | 完全保留上游行为，不加 AST guard |
-| `core`（默认） | 紧凑官方观察/文档工具 + 19 个 structured tools | 默认安全检查 |
+| `core`（默认） | 紧凑官方观察/文档工具 + 结构化编辑、项目、会话和队列工具 | 默认安全检查 |
 | `creator` | core + 官方 UI 导航、窗口截图和渲染工具 | 默认安全检查 |
 | `asset` | core + Poly Haven pack + 本地导入 pack（`import_file`） | 默认安全检查 |
 | `full` | 全部官方工具 + structured tools + Poly Haven pack | 默认安全检查 |
@@ -122,9 +122,10 @@ MCP Server 进程内完成，进入 Blender 的只有本地已缓存文件的导
 字段并限制条数。下载缓存在本地目录，可用 `BLMCP_POLYHAVEN_CACHE` 重定向；导入的图片
 引用缓存路径，删除缓存会使旧 `.blend` 中的贴图路径失效。
 
-## 明确未实现的能力
+## 2.0 的会话与恢复
 
-- 多实例自动发现/端口扫描；必须用 `BLENDER_MCP_HOST` 与 `BLENDER_MCP_PORT` 显式选定。
-- 永久对象 ID、人类编辑 revision、Undo checkpoint；这些需要 Add-on Level 2 改造。
-- 异步渲染任务队列；`render_preview` 是同步操作。
-- Poly Haven 之外的其他资产 provider（Sketchfab、Hyper3D 等）尚未接入。
+每个会话可持有多个 Blender 实例。场景调用以会话和实例为范围，实例归属由本机 SQLite 持久化。任务提交时固定目标实例。不同实例最多同时执行四个任务，渲染同时最多两个，同一实例串行操作。
+
+项目 ID 跨聊天保持稳定。原会话关闭后，新会话取得该项目的写入权，选择已保存的步骤并在副本中继续。详见[项目交接](projects-and-handoffs.md)。
+
+进程已经退出时可以从快照恢复。仍然运行但无响应的进程需要操作者判断。稳定版不会自动替换卡住的进程。外部贴图和链接库应与工程一起备份。

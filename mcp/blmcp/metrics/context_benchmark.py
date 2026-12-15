@@ -177,7 +177,7 @@ def _command_compare(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Context-cost benchmark helpers for super-blender-mcp-next.")
+    parser = argparse.ArgumentParser(description="Context-cost benchmark helpers for super-blender-mcp.")
     commands = parser.add_subparsers(dest="command", required=True)
 
     schema_tax = commands.add_parser("schema-tax", help="Measure the tool-schema tax of one or more profiles.")

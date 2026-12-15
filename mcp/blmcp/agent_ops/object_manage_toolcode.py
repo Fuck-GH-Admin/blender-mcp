@@ -23,9 +23,11 @@ class Params(NamedTuple):
 
 
 _ORIGIN_TYPES = {
-    "GEOMETRY": "ORIGIN_GEOMETRY",
-    "CURSOR": "ORIGIN_CURSOR",
-    "GEOMETRY_CENTER": "ORIGIN_GEOMETRY_CENTER",
+    "GEOMETRY": ("ORIGIN_GEOMETRY", "MEDIAN"),
+    "CURSOR": ("ORIGIN_CURSOR", "MEDIAN"),
+    # Blender exposes the center choice as a separate operator argument;
+    # ORIGIN_GEOMETRY_CENTER is not a valid OBJECT_OT_origin_set enum.
+    "GEOMETRY_CENTER": ("ORIGIN_GEOMETRY", "BOUNDS"),
 }
 
 
@@ -96,14 +98,15 @@ def _set_origin(params: Params) -> Result:
     try:
         import bpy  # pylint: disable=import-error,no-name-in-module
 
-        origin_type = _ORIGIN_TYPES.get(params.origin)
-        if origin_type is None:
+        origin = _ORIGIN_TYPES.get(params.origin)
+        if origin is None:
             raise ToolError("INVALID_ARGUMENT", "origin must be one of GEOMETRY, CURSOR, GEOMETRY_CENTER.")
         obj = require_object(params.object)
         require_object_mode()
         set_active(obj)
         try:
-            bpy.ops.object.origin_set(type=origin_type)
+            origin_type, center = origin
+            bpy.ops.object.origin_set(type=origin_type, center=center)
         except RuntimeError as ex:
             raise ToolError("ORIGIN_FAILED", str(ex)) from ex
         return success("object_manage", obj, ["origin"], before)

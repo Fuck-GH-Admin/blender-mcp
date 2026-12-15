@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from blmcp.agent_ops._bridge import load_toolcode, wrap_fallback_code
 from blmcp.agent_ops._registry import all_operations
@@ -140,9 +141,11 @@ class TestSceneBatch(unittest.TestCase):
         from blmcp import create_server
 
         mcp = create_server("core")
-        result = _call_tool(mcp, "scene_batch", {
-            "operations": [{"tool": "object_transform", "arguments": {"object": "Cube"}}],
-        })
+        # A developer may have a real Add-on listening on the default port.
+        with patch("blmcp.agent_ops.batch.get_active_instance", side_effect=ConnectionError("offline")):
+            result = _call_tool(mcp, "scene_batch", {
+                "operations": [{"tool": "object_transform", "arguments": {"object": "Cube"}}],
+            })
         self.assertFalse(result["ok"])
         self.assertEqual(result["failed_at"], 0)
         self.assertEqual(result["results"][0]["error"]["code"], "OPERATION_FAILED")
@@ -267,3 +270,53 @@ class TestSceneRefreshTool(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOfficialMetricsWrapper(unittest.TestCase):
+    """Benchmark v2 prerequisite: symmetric per-call metrics on the official profile."""
+
+    def test_official_tools_record_calls(self) -> None:
+        import asyncio
+
+        from blmcp import create_server
+
+        previous = os.environ.get("BLMCP_METRICS_PATH")
+        destination = os.path.join(tempfile.mkdtemp(), "metrics.jsonl")
+        os.environ["BLMCP_METRICS_PATH"] = destination
+        try:
+            server = create_server("official")
+
+            async def run() -> None:
+                await server.call_tool("search_api_docs", {"query": "bpy.app.handlers*"})
+                import blmcp.tools.execute_blender_code as exec_mod
+
+                original_send = exec_mod.send_code
+                exec_mod.send_code = lambda code, strict_json: {"status": "ok", "result": {"value": 42}}
+                try:
+                    await server.call_tool("execute_blender_code", {"code": "result = {'value': 42}"})
+                finally:
+                    exec_mod.send_code = original_send
+
+            asyncio.run(run())
+        finally:
+            if previous is None:
+                os.environ.pop("BLMCP_METRICS_PATH", None)
+            else:
+                os.environ["BLMCP_METRICS_PATH"] = previous
+        entries = [json.loads(line) for line in open(destination, encoding="utf-8") if line.strip()]
+        calls = [entry for entry in entries if entry.get("kind") != "tool_schema"]
+        by_name = {entry["tool"]: entry for entry in calls}
+        self.assertIn("search_api_docs", by_name)
+        # Upstream search results carry no ok/status field; ok stays unknown.
+        self.assertIsNone(by_name["search_api_docs"]["ok"])
+        self.assertEqual(by_name["execute_blender_code"]["ok"], True)
+        self.assertGreater(by_name["execute_blender_code"]["estimated_generated_python_tokens"], 0)
+        self.assertIn("duration_ms", by_name["execute_blender_code"])
+
+    def test_core_profile_not_double_wrapped(self) -> None:
+        from blmcp import create_server
+        from blmcp.metrics.wrapper import wrap_official_tools
+
+        server = create_server("core")
+        count = wrap_official_tools(server)
+        self.assertEqual(count, 0)

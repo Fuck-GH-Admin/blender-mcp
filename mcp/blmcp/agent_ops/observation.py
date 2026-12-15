@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from blmcp.agent_ops.scheduling import local_lock
+
 __all__ = ('register',)
 
 import time
@@ -24,12 +26,12 @@ def _query(tool: str, params: object, arguments: dict[str, object]) -> dict[str,
 
 def register(mcp: FastMCP) -> None:
     from blmcp.agent_ops.observation_toolcode import (  # pylint: disable=import-outside-toplevel
-        RefreshParams, SceneSummaryParams, SearchParams,
+        InspectObjectParams, RefreshParams, SceneSummaryParams, SearchParams,
     )
 
     @mcp.tool(annotations=ToolAnnotations(title="Scene Summary", readOnlyHint=True))
     def scene_summary() -> dict[str, object]:
-        """Return a compact scene summary: counts, selection, camera, mode, and render engine."""
+        """Return a compact scene summary including object/collection counts, selection, camera, frame and render settings."""
         return _query("scene_summary", SceneSummaryParams(), {})
 
     @mcp.tool(annotations=ToolAnnotations(title="Search Objects", readOnlyHint=True))
@@ -49,18 +51,26 @@ def register(mcp: FastMCP) -> None:
             arguments,
         )
 
+    @mcp.tool(annotations=ToolAnnotations(title="Inspect Object", readOnlyHint=True))
+    def inspect_object(object: str) -> dict[str, object]:
+        """Inspect one object: local/world transforms, rotation mode, dimensions, world bounds, visibility, collections, parent/children, materials and modifiers."""
+        arguments = {"object": object}
+        return _query("inspect_object", InspectObjectParams(object), arguments)
+
     @mcp.tool(annotations=ToolAnnotations(title="Scene Refresh", readOnlyHint=True))
     def scene_refresh() -> dict[str, object]:
         """Re-observe the scene after edits that bypassed structured tools (fallback Python, manual edits, undo) and report created/deleted objects. Re-baselines the server's scene knowledge; does not advance the revision."""
         started = time.monotonic()
-        result = run_query("scene_refresh", {}, toolcode_format_call(_TOOL_CALL, RefreshParams()), record=False)
-        if result.get("ok") is True:
-            names = result.get("names")
-            known = frozenset(str(name) for name in names) if isinstance(names, list) else frozenset()
-            diff = get_runtime().refresh_known_objects(known)
-            result.pop("names", None)
-            result["created"] = diff["created"]
-            result["deleted"] = diff["deleted"]
-            result["truncated"] = diff["truncated"]
-        record_tool_call("scene_refresh", {}, result, duration_ms=(time.monotonic() - started) * 1000.0)
-        return result
+        with local_lock():
+            result = run_query("scene_refresh", {}, toolcode_format_call(_TOOL_CALL, RefreshParams()), record=False)
+            if result.get("ok") is True:
+                names = result.get("names")
+                known = frozenset(str(name) for name in names) if isinstance(names, list) else frozenset()
+                diff = get_runtime().refresh_known_objects(known)
+                result.pop("names", None)
+                result["created"] = diff["created"]
+                result["deleted"] = diff["deleted"]
+                result["truncated"] = diff["truncated"]
+                result["baseline_initialized"] = diff.get("baseline_initialized", True)
+            record_tool_call("scene_refresh", {}, result, duration_ms=(time.monotonic() - started) * 1000.0)
+            return result

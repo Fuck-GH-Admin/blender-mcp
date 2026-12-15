@@ -18,7 +18,10 @@ _BLOCKED_IMPORT_ROOTS = frozenset({
     "pickle", "requests", "runpy", "shlex", "shutil", "socket", "subprocess",
     "sys", "tempfile", "urllib",
 })
-_ALLOWED_IMPORT_ROOTS = frozenset({"bmesh", "bpy", "collections", "itertools", "json", "math", "mathutils", "typing"})
+_ALLOWED_IMPORT_ROOTS = frozenset({
+    "bmesh", "bpy", "collections", "colorsys", "functools", "itertools", "json",
+    "math", "mathutils", "random", "statistics", "typing",
+})
 _BLOCKED_CALLS = frozenset({"__import__", "compile", "delattr", "eval", "exec", "getattr", "input", "open", "setattr"})
 _BLOCKED_ATTRS = frozenset({
     "driver_add", "handlers", "register_class", "register_cli_command", "timers",

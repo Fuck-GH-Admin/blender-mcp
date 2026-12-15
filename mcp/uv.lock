@@ -1003,8 +1003,8 @@ wheels = [
 ]
 
 [[package]]
-name = "super-blender-mcp-next"
-version = "1.0.0"
+name = "super-blender-mcp"
+version = "2.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "docutils" },

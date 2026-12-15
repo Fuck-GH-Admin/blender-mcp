@@ -1,11 +1,13 @@
 # Structured Tool API
 
+这是后端工具参考。共享适配器提供带有 blender_ 前缀的任务接口，名称与参数以客户端工具列表为准。会话、历史和项目操作参见[项目交接指南](projects-and-handoffs.md)。
+
 这些工具在 `core`、`creator`、`asset` 和 `full` profile 中可用。`official` profile 不包含
 它们。所有坐标为 Blender 单位，旋转均为弧度；色彩为 0–1 的 RGB/RGBA 数组。
 
 ## 通用写入参数与结果
 
-除查询工具外，每个 structured tool 都接受可选 `expected_revision` 与 `request_id`。
+支持版本校验与重复请求处理的写入工具接受可选 `expected_revision` 与 `request_id`。
 前者用于避免基于过期观察写入；后者用于在网络重试时保持一次逻辑动作只提交一次。
 
 成功写入至少返回 `ok: true`、`action_id` 和 `revision`，通常还含 `changed`、对象
@@ -74,7 +76,7 @@ MCP Server 内完成，Blender 只接收导入本地缓存文件的受信 toolco
 Principled 材质并连接可用的 base color / roughness / normal 贴图；model 追加（append）
 Poly Haven 自带的 blend 文件（其 `gltf` 条目是引用外部 bin/贴图的小 JSON，API 不提供
 配套文件，因此不使用）。下载文件缓存在本地（`BLMCP_POLYHAVEN_CACHE` 或
-`~/.cache/super-blender-mcp-next/polyhaven`），重复导入不会重复下载。
+`~/.cache/super-blender-mcp/polyhaven`），重复导入不会重复下载。
 
 同一 pack 机制下还注册 `import_file(path, format)`（`asset`/`full` profile）：导入本地
 SVG（自动启用 `io_curve_svg`）、glTF/GLB、OBJ、FBX 几何体，或把图片加载为 image

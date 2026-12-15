@@ -82,7 +82,7 @@ class TestMetrics(unittest.TestCase):
             with open(destination, encoding="utf-8") as handle:
                 entries = [json.loads(line) for line in handle]
         self.assertEqual(entries[0]["kind"], "tool_schema")
-        self.assertEqual(entries[0]["tool_count"], 28)
+        self.assertEqual(entries[0]["tool_count"], 65)
         self.assertEqual(entries[1]["tool"], "test_tool")
 
 

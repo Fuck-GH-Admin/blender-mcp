@@ -32,7 +32,7 @@ _CREATOR_OFFICIAL = _CORE_OFFICIAL | frozenset({
 })
 _AGENT_MODULES = (
     "observation", "object", "object_manage", "modifier", "material", "camera", "light",
-    "render", "batch", "escape",
+    "render", "batch", "instances", "project_files", "workspace", "tasking", "history", "escape",
 )
 
 

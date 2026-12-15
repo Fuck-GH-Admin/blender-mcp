@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build a 3D model of Noto emoji U+1F416 (pig) with super-blender-mcp-next.
+"""Build a 3D model of Noto emoji U+1F416 (pig) with super-blender-mcp.
 
 Example script and evidence for the agent-experience review (AX-01..AX-08): imports the
 SVG as curves in Blender, extrudes + joins them into one mesh, colorizes from

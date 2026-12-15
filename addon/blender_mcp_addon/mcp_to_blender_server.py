@@ -28,15 +28,18 @@ __all__ = (
 
 import json
 import math
+import os
 import select
 import socket
 import sys
 import traceback
+import uuid
 from collections.abc import Callable
 from typing import NamedTuple
 
 DEFAULT_HOST = "localhost"
 DEFAULT_PORT = 9876
+_INSTANCE_ID = uuid.uuid4().hex
 
 # Seconds between main-thread timer ticks.
 TIMER_INTERVAL_ACTIVE = 0.05
@@ -282,6 +285,34 @@ def _execute_code(
     return _ExecResult(response)
 
 
+def _instance_ping_response() -> dict[str, object]:
+    """Return read-only identity and scene metadata without executing client-supplied code."""
+    import bpy  # pylint: disable=import-error,no-name-in-module
+
+    address = _state.sock.getsockname() if _state.sock is not None else ("localhost", DEFAULT_PORT)
+    scene = bpy.context.scene
+    filepath = bpy.data.filepath
+    return {
+        "status": "ok",
+        "result": {
+            "protocol": "super-blender-mcp-addon",
+            "protocol_version": 1,
+            "capabilities": ["bound_execute"],
+            "instance_id": _INSTANCE_ID,
+            "pid": os.getpid(),
+            "host": str(address[0]),
+            "port": int(address[1]),
+            "blender_version": bpy.app.version_string,
+            "binary_name": os.path.basename(bpy.app.binary_path),
+            "blend_file_name": os.path.basename(filepath) if filepath else None,
+            "is_saved": bool(filepath),
+            "scene_name": scene.name if scene else None,
+            "object_count": len(bpy.data.objects),
+            "is_background": bool(bpy.app.background),
+        },
+    }
+
+
 def _execute_code_from_request(
         data: bytes,
 ) -> tuple[_ExecResult, bool]:
@@ -301,10 +332,25 @@ def _execute_code_from_request(
     # Any error should be rare, the "default" exception path is fine.
     request = json.loads(data)
 
-    if request.get("type") != "execute":
+    request_type = request.get("type")
+    if request_type == "ping":
+        return _ExecResult(_instance_ping_response()), True
+    if request_type == "execute_bound":
+        expected_instance_id = request.get("expected_instance_id")
+        if not isinstance(expected_instance_id, str) or expected_instance_id != _INSTANCE_ID:
+            return _ExecResult({
+                "status": "error",
+                "error_code": "INSTANCE_ID_MISMATCH",
+                "message": (
+                    "The Blender process identity does not match expected_instance_id; "
+                    "request was rejected before executing code."
+                ),
+            }), False
+        request_type = "execute"
+    if request_type != "execute":
         return _ExecResult({
             "status": "error",
-            "message": "Unknown request type: {!r}".format(request.get("type")),
+            "message": "Unknown request type: {!r}".format(request_type),
         }), False
     code = request.get("code", "")
 

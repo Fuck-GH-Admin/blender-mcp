@@ -21,12 +21,14 @@ import pkgutil
 
 import yaml
 from mcp.server.fastmcp import FastMCP  # pylint: disable=import-error,no-name-in-module
+from blmcp.session_mcp import SessionAwareFastMCP
 
 from blmcp.agent_ops import _registry
 from blmcp.profiles import PROFILE_NAMES, agent_modules, official_modules, pack_modules
 from blmcp.settings import configure
 from blmcp.state import reset_runtime
 from blmcp.metrics import record_schema_tax
+from blmcp.metrics.wrapper import wrap_official_tools
 
 # NOTE(@ideasman42): this was written to support LLAMA-C++'s Web UI,
 # which is one of the nicer ways to run this locally.
@@ -36,12 +38,22 @@ _USE_HTTP_SUPPORT = True
 
 _TRANSPORTS = ("stdio", *(("http",) if _USE_HTTP_SUPPORT else ()))
 
-_AGENT_INSTRUCTIONS = """\
-Prefer structured Blender tools over generated Python. Query only state needed for
-the next decision. Use a screenshot when visual verification matters. Search API
-or manual docs before guessing unsupported APIs. Use execute_blender_code only
-when no structured operation can perform the task. After visually sensitive or
-uncertain changes, verify before continuing.\
+_AGENT_INSTRUCTIONS = """\\
+Search blender_projects_list before starting. Reuse your current session for milestones
+and notes. Check out released projects and resume a chosen saved step. Only use
+blender_project_create for new works. Pass the session_id
+to every Blender tool call. One session may own multiple Blender instances, but
+each instance may belong to only one session. Use blender_connect_or_launch with
+a request_id and mode for a managed instance, or acquire the lowest-port available
+instance, switch only among instances owned by the current session, and release
+instances explicitly when finished. Never infer chat identity from a shared
+stdio or tunnel connection. Use session_id="default" only when intentionally
+sharing the configured default session. Prefer structured Blender tools over
+generated Python. Query only state needed for the next decision. Use a screenshot
+when visual verification matters. Search API or manual docs before guessing
+unsupported APIs. Use execute_blender_code only when no structured operation can
+perform the task. After visually sensitive or uncertain changes, verify before
+continuing.\\
 """
 
 
@@ -69,7 +81,11 @@ def create_server(profile: str = "core", unsafe_python: bool = False, enable_unr
     with open(os.path.join(data_dir, "prompts.yml"), encoding="utf-8") as fh:
         prompts = yaml.safe_load(fh)
     instructions = str(prompts["initial_instructions"]) if profile == "official" else _AGENT_INSTRUCTIONS
-    mcp = FastMCP("blender-mcp" if profile == "official" else "super-blender-mcp-next", instructions=instructions)
+    server_class = FastMCP if profile == "official" or not isinstance(FastMCP, type) else SessionAwareFastMCP
+    mcp = server_class("blender-mcp" if profile == "official" else "super-blender-mcp", instructions=instructions)
+
+    if hasattr(mcp, "_mcp_server"):
+        mcp._mcp_server.version = "2.0.0"
 
     for modname in official_modules(profile, _tool_module_names()):
         mod = importlib.import_module("blmcp.tools.{:s}".format(modname))
@@ -81,6 +97,8 @@ def create_server(profile: str = "core", unsafe_python: bool = False, enable_unr
     for modname in pack_modules(profile):
         mod = importlib.import_module("blmcp.providers.{:s}".format(modname))
         mod.register(mcp)
+    if profile == "official" and isinstance(FastMCP, type):
+        wrap_official_tools(mcp)
     return mcp
 
 

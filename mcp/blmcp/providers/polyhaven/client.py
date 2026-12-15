@@ -25,7 +25,7 @@ __all__ = (
 _API_ROOT = "https://api.polyhaven.com"
 _API_TIMEOUT = 30.0
 _DOWNLOAD_TIMEOUT = 120.0
-_USER_AGENT = "super-blender-mcp-next"
+_USER_AGENT = "super-blender-mcp"
 _TEXTURE_FORMAT_PREFERENCE = ("jpg", "png")
 _MAP_ROLES = (("base_color", "Diffuse"), ("roughness", "Rough"), ("normal", "nor_gl"))
 # The API reports asset type as a numeric enum; strings are accepted for robustness.
@@ -41,7 +41,7 @@ def cache_root() -> str:
     override = os.environ.get("BLMCP_POLYHAVEN_CACHE")
     if override:
         return override
-    return os.path.join(os.path.expanduser("~"), ".cache", "super-blender-mcp-next", "polyhaven")
+    return os.path.join(os.path.expanduser("~"), ".cache", "super-blender-mcp", "polyhaven")
 
 
 def _fetch_json(url: str) -> object:

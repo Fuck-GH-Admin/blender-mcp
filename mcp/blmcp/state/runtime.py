@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Small server-local state used by the Demo operation layer.
 
-The registry deliberately does not write IDs into a ``.blend`` file.  IDs are
+The registry deliberately does not write IDs into a ``.blend`` file. IDs are
 valid only for the lifetime of this MCP server and fall back to object names.
 """
 
@@ -11,6 +11,11 @@ from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
+import hashlib
+import json
+import threading
+
+from blmcp.session_context import current_session_id, current_instance_id
 
 __all__ = ("AgentRuntime", "get_runtime", "object_name_diff", "reset_runtime")
 
@@ -20,13 +25,14 @@ _DIFF_LIMIT = 32
 def object_name_diff(before: frozenset[str] | None, after: frozenset[str]) -> dict[str, object]:
     """Compare two object-name snapshots; ``before is None`` means no baseline yet."""
     if before is None:
-        return {"created": [], "deleted": [], "truncated": False}
+        return {"created": [], "deleted": [], "truncated": False, "baseline_initialized": False}
     created = sorted(after - before)
     deleted = sorted(before - after)
     return {
         "created": created[:_DIFF_LIMIT],
         "deleted": deleted[:_DIFF_LIMIT],
         "truncated": len(created) > _DIFF_LIMIT or len(deleted) > _DIFF_LIMIT,
+        "baseline_initialized": True,
     }
 
 
@@ -71,13 +77,24 @@ class AgentRuntime:
             }
         return None
 
-    def completed_request(self, request_id: str | None) -> dict[str, object] | None:
+    def completed_request(self, request_id: str | None, fingerprint: str | None = None) -> dict[str, object] | None:
         if not request_id:
             return None
-        result = self._completed_requests.get(request_id)
-        if result is None:
+        entry = self._completed_requests.get(request_id)
+        if entry is None:
             return None
-        cached = deepcopy(result)
+        if fingerprint is not None and entry.get("fingerprint") != fingerprint:
+            return {
+                "ok": False,
+                "error": {
+                    "code": "IDEMPOTENCY_KEY_CONFLICT",
+                    "message": "request_id was already used for a different tool or argument set.",
+                    "recoverable": False,
+                    "suggested_action": "use_a_new_request_id",
+                },
+                "revision": self.revision,
+            }
+        cached = deepcopy(entry["result"])
         cached["status"] = "already_completed"
         return cached
 
@@ -93,8 +110,10 @@ class AgentRuntime:
 
     def _note_delta_objects(self, committed: dict[str, object]) -> None:
         """Keep the known-object baseline current across structured mutations."""
+        # An unknown baseline must stay unknown. A partial delta cannot establish
+        # the names of pre-existing objects; the next scene_refresh initializes it.
         if self._known_objects is None:
-            self._known_objects = frozenset()
+            return
         delta = committed.get("delta")
         if not isinstance(delta, dict):
             return
@@ -111,7 +130,12 @@ class AgentRuntime:
                         known.discard(ref["name"])
         self._known_objects = frozenset(known)
 
-    def commit(self, result: dict[str, object], request_id: str | None) -> dict[str, object]:
+    def commit(
+        self,
+        result: dict[str, object],
+        request_id: str | None,
+        fingerprint: str | None = None,
+    ) -> dict[str, object]:
         """Assign action/revision metadata after a successful mutation."""
         committed = deepcopy(result)
         self.revision += 1
@@ -121,20 +145,77 @@ class AgentRuntime:
         self.register_references(committed)
         self._note_delta_objects(committed)
         if request_id:
-            self._completed_requests[request_id] = deepcopy(committed)
+            self._completed_requests[request_id] = {
+                "fingerprint": fingerprint,
+                "result": deepcopy(committed),
+            }
             while len(self._completed_requests) > 128:
                 self._completed_requests.popitem(last=False)
         return committed
 
 
 _runtime = AgentRuntime()
+_runtime_lock = threading.RLock()
+_scoped_runtimes: dict[tuple[str, str], AgentRuntime] = {}
+
+
+def _runtime_scope() -> tuple[str, str] | None:
+    session_id = current_session_id()
+    if session_id is None:
+        return None
+    instance_id = current_instance_id()
+    if instance_id is None:
+        # A structured mutation asks for its runtime before send_code probes
+        # the Add-on. Resolve the persisted active identity without routing
+        # through the process-global instance selection.
+        from blmcp.session_store import get_active_instance
+
+        active = get_active_instance(session_id)
+        instance_id = str(active.get("instance_id")) if active else ""
+    return session_id, instance_id or ""
 
 
 def get_runtime() -> AgentRuntime:
-    return _runtime
+    scope = _runtime_scope()
+    if scope is None:
+        return _runtime
+    with _runtime_lock:
+        if scope not in _scoped_runtimes:
+            runtime = AgentRuntime()
+            from blmcp import continuity
+            if continuity.enabled():
+                continuity.reload_runtime(scope, runtime)
+            _scoped_runtimes[scope] = runtime
+        return _scoped_runtimes[scope]
 
 
 def reset_runtime() -> None:
-    """Reset state for tests or a freshly created MCP server."""
+    """Reset the current scoped runtime, or all runtimes when called at server startup."""
     global _runtime
-    _runtime = AgentRuntime()
+    scope = _runtime_scope()
+    if scope is None:
+        _runtime = AgentRuntime()
+        with _runtime_lock:
+            _scoped_runtimes.clear()
+        return
+    with _runtime_lock:
+        _scoped_runtimes.pop(scope, None)
+
+
+def clear_session_runtime(session_id: str) -> None:
+    """Drop in-memory object references and revision caches after a Session closes."""
+    with _runtime_lock:
+        for scope in [key for key in _scoped_runtimes if key[0] == session_id]:
+            _scoped_runtimes.pop(scope, None)
+
+
+def request_fingerprint(tool: str, arguments: dict[str, object]) -> str:
+    """Stable digest of a mutation's tool name and JSON-compatible arguments."""
+    payload = json.dumps(
+        {"tool": tool, "arguments": arguments},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        default=str,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()

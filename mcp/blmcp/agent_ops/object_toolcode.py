@@ -73,7 +73,7 @@ def _create_primitive(primitive: str, location: tuple[float, float, float], rota
         operator(location=location, rotation=rotation)
     except RuntimeError as ex:
         raise ToolError("INVALID_CONTEXT", str(ex), "switch_to_object_mode") from ex
-    obj = bpy.context.active_object
+    obj = bpy.context.view_layer.objects.active
     if obj is None:
         raise ToolError("CREATE_FAILED", "Blender did not create an active object.")
     return obj
@@ -86,12 +86,12 @@ def create(params: CreateParams) -> Result:
         location = vec3(params.location, "location") or (0.0, 0.0, 0.0)
         rotation = vec3(params.rotation, "rotation") or (0.0, 0.0, 0.0)
         scale = vec3(params.scale, "scale")
+        if params.name is not None and not params.name.strip():
+            raise ToolError("INVALID_ARGUMENT", "name cannot be empty.")
         obj = _create_primitive(params.primitive, location, rotation)
         if scale is not None:
             obj.scale = scale
         if params.name is not None:
-            if not params.name.strip():
-                raise ToolError("INVALID_ARGUMENT", "name cannot be empty.")
             obj.name = params.name
         return success("object_create", obj, ["created"], before)
     except ToolError as ex:
@@ -148,6 +148,8 @@ def duplicate(params: DuplicateParams) -> Result:
     before = scene_snapshot()
     try:
         obj = require_object(params.object)
+        if params.new_name is not None and not params.new_name.strip():
+            raise ToolError("INVALID_ARGUMENT", "new_name cannot be empty.")
         copy = obj.copy()
         if not params.linked_data and obj.data is not None:
             copy.data = obj.data.copy()
@@ -156,8 +158,6 @@ def duplicate(params: DuplicateParams) -> Result:
         if not copy.users_collection:
             raise ToolError("DUPLICATE_FAILED", "The source object is not linked to a collection.")
         if params.new_name is not None:
-            if not params.new_name.strip():
-                raise ToolError("INVALID_ARGUMENT", "new_name cannot be empty.")
             copy.name = params.new_name
         set_active(copy)
         return success("object_duplicate", copy, ["duplicated"], before)

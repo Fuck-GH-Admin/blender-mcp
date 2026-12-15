@@ -45,10 +45,23 @@ def require_object(name: str) -> Any:
     return obj
 
 
+def _selected_objects(context: Any) -> list[Any]:
+    # Restored background files may have no window supplying selected_objects.
+    selected = getattr(context, "selected_objects", None)
+    if selected is not None:
+        return list(selected)
+    layer = context.view_layer
+    return [obj for obj in layer.objects if obj.select_get(view_layer=layer)]
+
+
+def _context_mode(context: Any) -> str:
+    return getattr(context, "mode", None) or getattr(context.view_layer.objects.active, "mode", "OBJECT")
+
+
 def require_object_mode() -> None:
     import bpy  # pylint: disable=import-error,no-name-in-module
 
-    if bpy.context.mode == "OBJECT":
+    if _context_mode(bpy.context) == "OBJECT":
         return
     try:
         bpy.ops.object.mode_set(mode="OBJECT")
@@ -59,7 +72,7 @@ def require_object_mode() -> None:
 def set_active(obj: Any) -> None:
     import bpy  # pylint: disable=import-error,no-name-in-module
 
-    for other in bpy.context.selected_objects:
+    for other in _selected_objects(bpy.context):
         other.select_set(False)
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
@@ -118,7 +131,7 @@ def scene_snapshot() -> dict[str, object]:
     return {
         "objects": objects,
         "active": object_ref(active) if active else None,
-        "selected": sorted((object_ref(obj) for obj in bpy.context.selected_objects), key=lambda ref: ref["id"]),
+        "selected": sorted((object_ref(obj) for obj in _selected_objects(bpy.context)), key=lambda ref: ref["id"]),
     }
 
 

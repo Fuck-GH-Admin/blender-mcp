@@ -16,8 +16,8 @@ class TestSchemaTax(unittest.TestCase):
         rows = schema_tax_rows(["official", "core", "asset"])
         by_profile = {row["profile"]: row for row in rows}
         self.assertEqual(by_profile["official"]["tool_count"], 26)
-        self.assertEqual(by_profile["core"]["tool_count"], 28)
-        self.assertEqual(by_profile["asset"]["tool_count"], 31)
+        self.assertEqual(by_profile["core"]["tool_count"], 65)
+        self.assertEqual(by_profile["asset"]["tool_count"], 68)
         self.assertGreater(
             by_profile["core"]["estimated_schema_tokens"],
             by_profile["official"]["estimated_schema_tokens"],

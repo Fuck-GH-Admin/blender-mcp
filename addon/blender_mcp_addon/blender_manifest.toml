@@ -1,12 +1,12 @@
 schema_version = "1.0.0"
 
 id = "mcp"
-version = "1.0.0"
-name = "MCP"
+version = "2.0.0"
+name = "Blender MCP"
 tagline = "MCP server add-on for LLM interaction"
-maintainer = "Blender Lab"
+maintainer = "Blender MCP contributors"
 type = "add-on"
-website = "https://www.blender.org/lab/mcp-server/"
+website = "https://github.com/Fuck-GH-Admin/blender-mcp"
 blender_version_min = "5.1.0"
 
 license = [

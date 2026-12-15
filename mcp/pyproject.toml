@@ -3,8 +3,8 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "super-blender-mcp-next"
-version = "1.0.0"
+name = "super-blender-mcp"
+version = "2.0.0"
 description = "Agent-native control layer for Blender built on the official MCP bridge"
 requires-python = ">=3.10"
 dependencies = [
@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 super-blender-mcp = "blmcp:main"
+blender-mcp = "blmcp:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

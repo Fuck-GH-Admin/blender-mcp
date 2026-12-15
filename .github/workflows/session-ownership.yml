@@ -1,0 +1,61 @@
+name: Session ownership and Blender routing
+
+# Uses mcp/uv.lock to keep the MCP SDK and Pydantic schema generation reproducible.
+# Session wrappers are exercised through both the server and Adapter contract suites.
+# The generated tool signatures use resolved annotations, not postponed forward-reference strings.
+# Batch tests validate arguments before requiring a live Blender instance.
+# Unknown keyword names are reported before missing required arguments.
+# Adapter sessions explicitly clear process-global auto-discovery.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mcp/**"
+      - "gpt_adapter/**"
+      - "addon/blender_mcp_addon/**"
+      - "tests/**"
+      - ".github/workflows/session-ownership.yml"
+  pull_request:
+    paths:
+      - "mcp/**"
+      - "gpt_adapter/**"
+      - "addon/blender_mcp_addon/**"
+      - "tests/**"
+      - ".github/workflows/session-ownership.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install locked server dependencies
+        run: uv sync --project ./mcp --locked
+      - name: Install locked Adapter and test dependencies
+        run: |
+          uv sync --project ./gpt_adapter --locked
+          uv pip install --python ./mcp/.venv/bin/python pytest
+          uv pip install --python ./gpt_adapter/.venv/bin/python pytest
+      - name: Compile changed Python packages
+        run: |
+          ./mcp/.venv/bin/python -m compileall -q mcp/blmcp
+          ./mcp/.venv/bin/python -m compileall -q gpt_adapter/blender_gpt_adapter
+          ./mcp/.venv/bin/python -m py_compile addon/blender_mcp_addon/mcp_to_blender_server.py
+      - name: Run offline server regressions
+        run: |
+          ./mcp/.venv/bin/python -m pytest -q tests \
+            --ignore=tests/integration \
+            --ignore=tests/test_blender_mcp_with_blender.py
+      - name: Run GPT Adapter contract and session tests
+        run: ./gpt_adapter/.venv/bin/python -m pytest -q gpt_adapter/tests

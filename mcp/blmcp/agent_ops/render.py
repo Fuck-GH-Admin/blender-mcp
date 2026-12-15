@@ -56,9 +56,18 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, object]:
         """Render a synchronous low-resolution preview to an explicit output path."""
         arguments = locals().copy()
-        return _mutation(
-            "render_preview", PreviewParams(output_path, max_dimension, samples), arguments, expected_revision, request_id,
+        from blmcp import projects
+        from blmcp.session_context import current_session_id
+        try:
+            path = projects.output_path(current_session_id(), output_path)
+        except projects.ProjectError as exc:
+            return {"ok": False, "error": {"code": exc.code, "message": str(exc)}}
+        result = _mutation(
+            "render_preview", PreviewParams(path, max_dimension, samples), arguments, expected_revision, request_id,
         )
+        if result.get("ok") and projects.enabled():
+            result = dict(result, filepath=path)
+        return result
 
     from blmcp.agent_ops import _registry  # pylint: disable=import-outside-toplevel
 

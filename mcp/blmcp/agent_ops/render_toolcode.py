@@ -88,8 +88,15 @@ def preview(params: PreviewParams) -> Result:
         render = scene.render
         largest = max(render.resolution_x, render.resolution_y)
         scale = min(1.0, max_dimension / largest)
-        old = (render.filepath, render.resolution_x, render.resolution_y, render.resolution_percentage)
+        old = (
+            render.filepath,
+            render.resolution_x,
+            render.resolution_y,
+            render.resolution_percentage,
+            render.image_settings.file_format,
+        )
         render.filepath = os.path.abspath(params.output_path)
+        render.image_settings.file_format = "PNG"
         render.resolution_x = max(1, int(render.resolution_x * scale))
         render.resolution_y = max(1, int(render.resolution_y * scale))
         render.resolution_percentage = 100
@@ -103,7 +110,13 @@ def preview(params: PreviewParams) -> Result:
         except RuntimeError as ex:
             raise ToolError("RENDER_FAILED", str(ex)) from ex
         finally:
-            render.filepath, render.resolution_x, render.resolution_y, render.resolution_percentage = old
+            (
+                render.filepath,
+                render.resolution_x,
+                render.resolution_y,
+                render.resolution_percentage,
+                render.image_settings.file_format,
+            ) = old
             if render.engine == "CYCLES":
                 scene.cycles.samples = old_samples
             else:
